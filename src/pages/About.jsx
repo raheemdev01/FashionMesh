@@ -69,7 +69,7 @@ export default function About() {
             </div>
             <div>
               <p className="eyebrow">Founder</p>
-              <h3>Shaik Abdul Raheem</h3>
+              <h3>SK Abdul Raheem</h3>
               <p className="founder-card__role">Founder &amp; Full Stack Developer</p>
             </div>
             <blockquote>

@@ -10,7 +10,7 @@ import {
 } from '../data/products.js'
 import ProductCard from '../components/ProductCard.jsx'
 import GenderToggle from '../components/GenderToggle.jsx'
-import { CATEGORY_CHOICES, fetchLiveCatalog } from '../lib/products.js'
+import { CATEGORY_CHOICES, fetchLiveCatalog, staticCatalog } from '../lib/products.js'
 import { PlatformBadge } from '../components/UI.jsx'
 import { useGender } from '../context/GenderContext.jsx'
 import { matchesQuery, parseQuery } from '../lib/search.js'
@@ -71,33 +71,38 @@ export default function Discover() {
   const [maxPrice, setMaxPrice] = useState(MAX_PRICE)
   const [sort, setSort] = useState('popular')
   const [scope, setScope] = useState(null)
-  const [remote, setRemote] = useState({ women: [], men: [], kids: [] })
+  // The grid starts on the bundled catalogue, so a first paint always has
+  // products to show even if the live feed is slow or unreachable.
+  const [remote, setRemote] = useState(() => ({
+    women: staticCatalog('women'),
+    men: staticCatalog('men'),
+    kids: staticCatalog('kids'),
+  }))
   const [remoteLoading, setRemoteLoading] = useState(true)
-  const [remoteError, setRemoteError] = useState('')
 
   // Thirty products per gender — live storefront listings first, then the
-  // clearly-labelled demo listings that fill the rest of the grid.
+  // clearly-labelled demo listings that fill the rest of the grid. If the live
+  // feed times out or fails, that gender quietly keeps the bundled catalogue.
   useEffect(() => {
     let alive = true
     setRemoteLoading(true)
-    setRemoteError('')
 
     Promise.all(
       ['women', 'men', 'kids'].map((option) =>
         fetchLiveCatalog({ gender: option, limit: 30 })
           .then((products) => [option, products])
-          .catch(() => [option, []])
+          .catch(() => [option, staticCatalog(option)])
       )
     ).then((pairs) => {
       if (!alive) return
-      const next = { women: [], men: [], kids: [], ...Object.fromEntries(pairs) }
-      setRemote(next)
+      setRemote((current) => {
+        const next = { ...current }
+        pairs.forEach(([option, list]) => {
+          if (list.length > 0) next[option] = list
+        })
+        return next
+      })
       setRemoteLoading(false)
-      if (pairs.every(([, list]) => list.length === 0)) {
-        setRemoteError(
-          'The live shops could not be reached just now. Check your connection and reload.'
-        )
-      }
     })
 
     return () => {
@@ -153,9 +158,13 @@ export default function Discover() {
   // Live products replace the static catalogue; curated lookbooks keep theirs.
   const live = !isLookbook
   const pool = useMemo(() => {
-    if (!live) return activeGender === 'all' ? ALL_PRODUCTS : byGender(activeGender)
-    if (activeGender === 'all') return [...remote.women, ...remote.men, ...remote.kids]
-    return remote[activeGender] || []
+    const fallback = activeGender === 'all' ? ALL_PRODUCTS : byGender(activeGender)
+    if (!live) return fallback
+    const listed =
+      activeGender === 'all'
+        ? [...remote.women, ...remote.men, ...remote.kids]
+        : remote[activeGender] || []
+    return listed.length > 0 ? listed : fallback
   }, [live, remote, activeGender])
 
   // The platform filter lists the stores that actually appear in this grid.
@@ -369,15 +378,9 @@ export default function Discover() {
           </aside>
 
           <section className="results">
-            {remoteError && !isLookbook && (
-              <p className="muted small discover-live-error" role="status">
-                {remoteError}
-              </p>
-            )}
-
             <div className="results__bar">
               <span className="muted">
-                {remoteLoading && !isLookbook ? (
+                {remoteLoading && results.length === 0 && !isLookbook ? (
                   <>Finding fresh styles…</>
                 ) : query ? (
                   <>
@@ -400,7 +403,7 @@ export default function Discover() {
               </label>
             </div>
 
-            {remoteLoading && !isLookbook ? (
+            {remoteLoading && results.length === 0 && !isLookbook ? (
               <div className="product-grid" aria-busy="true" aria-label="Loading products">
                 {Array.from({ length: 9 }, (_, i) => (
                   <SkeletonCard key={i} />
