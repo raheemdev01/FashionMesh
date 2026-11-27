@@ -1,4 +1,5 @@
 # FashionMesh
+https://fashionmesh.vercel.app/
 
 A fashion discovery app for Indian storefronts. It pulls live catalogues from 31
 real shops, groups the same garment type across stores so every card compares
