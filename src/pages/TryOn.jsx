@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchLiveCatalog } from '../lib/products.js'
+import { fetchLiveCatalog, staticCatalog } from '../lib/products.js'
 
 const MAX_BYTES = 10 * 1024 * 1024
 const TRYON_ATTEMPTS = 3
@@ -95,8 +95,19 @@ export default function TryOn() {
       })
       .catch(() => {
         if (!alive) return
-        setOutfits([])
+        // Live feed unavailable: quietly use the bundled catalogue instead.
+        const picks = staticCatalog(gender).map((product) => ({
+          id: product.id,
+          name: product.name,
+          image: product.image,
+          price: product.basePrice,
+          category: product.category,
+          gender: product.gender,
+        }))
+        setOutfits(picks)
         setOutfitsLoading(false)
+        setOutfit((current) => picks.find((pick) => pick.id === current?.id) || picks[0] || null)
+        setResult('')
       })
     return () => {
       alive = false
@@ -201,11 +212,7 @@ export default function TryOn() {
     return (
       <div className="page page--tryon">
         <div className="container">
-          <p className="muted try-outfits-empty">
-            {outfitsLoading
-              ? 'Loading live outfits…'
-              : 'The live stores could not be reached. Reload to try again.'}
-          </p>
+          {outfitsLoading && <p className="muted try-outfits-empty">Loading outfits…</p>}
         </div>
       </div>
     )
